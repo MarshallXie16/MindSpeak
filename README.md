@@ -224,6 +224,9 @@ Full API documentation: See `memory.md` for detailed schemas.
 | `UPLOAD_FOLDER` | Audio file upload directory | No | uploads |
 | `MAX_CONTENT_LENGTH` | Max upload size in bytes | No | 10485760 (10MB) |
 | `JWT_ACCESS_TOKEN_EXPIRES` | Token expiration in seconds | No | 86400 (24hrs) |
+| `FRONTEND_URL` | Deployed frontend origin, added to the CORS allow-list | Prod | http://localhost:3000 |
+| `CORS_ORIGINS` | Comma-separated CORS allow-list (replaces localhost defaults) | No | localhost:3000/3001 |
+| `ANTHROPIC_MODEL` | Claude model used for journal processing | No | claude-opus-5-5 |
 
 ### Frontend (.env)
 | Variable | Description | Required | Default |
@@ -248,18 +251,25 @@ npm test
 
 ---
 
-## 📦 Deployment
+## 📦 Deploy
 
-### Backend (Example: Railway/Heroku)
-1. Set environment variables in hosting dashboard
-2. Change `DATABASE_URL` to PostgreSQL connection string
-3. Run `flask db upgrade` on first deploy
-4. Ensure `gunicorn` is used in production (included in requirements.txt)
+Backend on **Railway** (Flask + Postgres + a volume for audio), frontend on **Vercel** (CRA static build).
 
-### Frontend (Example: Vercel/Netlify)
-1. Build command: `npm run build`
-2. Publish directory: `build`
-3. Set `REACT_APP_API_URL` to your backend URL
+### Backend: Railway
+1. New project → **Deploy from GitHub repo** → `MarshallXie16/MindSpeak`. In the service's **Settings**, set **Root Directory** to `backend` and **Config-as-code file** to `/backend/railway.json`.
+2. **+ New → Database → PostgreSQL.** In the backend service's Variables, add `DATABASE_URL=${{Postgres.DATABASE_URL}}`. The `psycopg2-binary` driver is in `requirements.txt`.
+3. **Volume for audio uploads:** right-click the backend service → **Attach volume**, mount path `/data`, then set `UPLOAD_FOLDER=/data/uploads`. Without a volume, recordings are lost on every redeploy. Nothing deletes old audio yet, so check the volume size now and then.
+4. Variables (see `backend/.env.example`):
+   `FLASK_ENV=production`, `SECRET_KEY`, `JWT_SECRET_KEY` (generate each with `python -c "import secrets; print(secrets.token_hex(32))"`), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `UPLOAD_FOLDER=/data/uploads`, `FRONTEND_URL=https://<your-app>.vercel.app`. Optional: `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `CORS_ORIGINS`, `MAX_CONTENT_LENGTH`, `JWT_ACCESS_TOKEN_EXPIRES`.
+5. Deploy. `railway.json` runs `flask db upgrade` as the pre-deploy command, then starts `gunicorn wsgi:app --workers 2 --threads 4 --timeout 120`. The 120 s timeout is needed because Whisper + Claude processing runs inside the request. `Procfile` holds the same commands for Heroku-style hosts.
+6. **Settings → Networking → Generate Domain**, and copy the URL.
+
+Run migrations by hand if you need to: `railway run flask db upgrade` (from `backend/`). The `flask` CLI picks up `wsgi.py` automatically.
+
+### Frontend: Vercel
+1. Import the repo, set **Root Directory** to `frontend`. `frontend/vercel.json` sets the build (`CI=false npm run build`, because CRA fails CI builds on lint warnings), the `build` output directory and the SPA rewrite to `index.html`.
+2. Env var: `REACT_APP_API_URL=https://<railway-domain>/api`. It is baked in at build time, so redeploy after changing it.
+3. Put the final Vercel URL into Railway's `FRONTEND_URL` and redeploy the backend so CORS allows it.
 
 ---
 
@@ -279,7 +289,7 @@ npm test
 ### CORS errors
 - Ensure backend is running on `localhost:5000`
 - Ensure frontend is running on `localhost:3000` or `localhost:3001`
-- Backend CORS is configured for these origins only
+- Backend CORS allows localhost:3000/3001 by default. In production, set `FRONTEND_URL` (or `CORS_ORIGINS`) to the frontend origin
 
 ### AI processing fails
 - **Check API keys:** Ensure `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are valid

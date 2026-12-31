@@ -386,7 +386,11 @@ ANTHROPIC_API_KEY=sk-ant-...
 UPLOAD_FOLDER=uploads
 MAX_CONTENT_LENGTH=10485760  # 10MB
 JWT_ACCESS_TOKEN_EXPIRES=86400  # 24 hours
+FRONTEND_URL=http://localhost:3000  # prod: Vercel origin, merged into CORS allow-list
+CORS_ORIGINS=  # optional comma-separated list, replaces localhost defaults
+ANTHROPIC_MODEL=claude-opus-5-5  # read in services/claude_processor.py
 ```
+Deploy: `backend/railway.json` (pre-deploy `flask db upgrade`, gunicorn `wsgi:app --timeout 120`), `backend/Procfile`, `frontend/vercel.json`. See README "Deploy".
 
 ### Frontend (.env)
 ```bash

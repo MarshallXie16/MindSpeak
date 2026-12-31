@@ -48,40 +48,66 @@ api.interceptors.response.use(
 export const authAPI = {
   register: (data: { email: string; password: string; username?: string }) =>
     api.post('/auth/register', data),
-  
+
   login: (data: { email: string; password: string }) =>
     api.post('/auth/login', data),
-  
+
   logout: () => api.post('/auth/logout'),
-  
+
   getMe: () => api.get('/auth/me'),
+
+  forgotPassword: (email: string) =>
+    api.post('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    api.post('/auth/reset-password', { token, password }),
+
+  validateResetToken: (token: string) =>
+    api.post('/auth/validate-reset-token', { token }),
 };
 
-// Journal entries API endpoints (TODO: implement when backend is ready)
+// Search filter types
+export interface SearchFilters {
+  q?: string;
+  start_date?: string;
+  end_date?: string;
+  mood_min?: number;
+  mood_max?: number;
+  emotions?: string;
+  page?: number;
+  limit?: number;
+}
+
+// Journal entries API endpoints
 export const entriesAPI = {
-  // TODO: Add entry-related API calls
   uploadAudio: (formData: FormData) =>
     api.post('/entries/upload-audio', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
-  
+
+  createTextEntry: (content: string) =>
+    api.post('/entries/create-text', { content }),
+
   getEntries: (params?: { page?: number; limit?: number }) =>
     api.get('/entries', { params }),
-  
+
+  searchEntries: (filters: SearchFilters) =>
+    api.get('/entries/search', { params: filters }),
+
   getEntry: (id: number) => api.get(`/entries/${id}`),
-  
+
   updateEntry: (id: number, data: any) => api.put(`/entries/${id}`, data),
-  
+
   deleteEntry: (id: number) => api.delete(`/entries/${id}`),
-  
+
   processEntry: (id: number) => api.post(`/entries/${id}/process`),
-  
+
   getStats: () => api.get('/entries/stats'),
-  
+
   getTrash: () => api.get('/entries/trash'),
-  
+
   hardDeleteAll: () => api.delete('/entries/hard-delete-all'),
-  
+
   fixStreaks: () => api.post('/entries/fix-streaks'),
 };
 
@@ -113,6 +139,27 @@ export const analyticsAPI = {
 
   getWordFrequency: (days?: number, limit?: number) =>
     api.get('/analytics/word-frequency', { params: { days, limit } }),
+};
+
+// Entity API endpoints
+export const entitiesAPI = {
+  getEntities: (params?: { type?: 'person' | 'place'; limit?: number }) =>
+    api.get('/entities', { params }),
+
+  getEntity: (id: number) =>
+    api.get(`/entities/${id}`),
+
+  updateEntity: (id: number, data: { description?: string }) =>
+    api.put(`/entities/${id}`, data),
+
+  deleteEntity: (id: number) =>
+    api.delete(`/entities/${id}`),
+
+  getSummary: () =>
+    api.get('/entities/summary'),
+
+  getEntitiesForEntry: (entryId: number) =>
+    api.get(`/entities/entry/${entryId}`),
 };
 
 export default api;

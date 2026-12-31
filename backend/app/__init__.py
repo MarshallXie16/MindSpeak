@@ -17,18 +17,18 @@ def create_app(config_name='default'):
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
-    CORS(app, resources={r"/api/*": {"origins": ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://127.0.0.1:3001"]}})
+    CORS(app, resources={r"/api/*": {"origins": app.config['CORS_ORIGINS']}})
     
     # Register blueprints
-    from app.routes import auth, entries, user, analytics
+    from app.routes import auth, entries, user, analytics, entities
     app.register_blueprint(auth.bp, url_prefix='/api/auth')
     app.register_blueprint(entries.bp, url_prefix='/api/entries')
     app.register_blueprint(user.bp, url_prefix='/api/user')
     app.register_blueprint(analytics.bp, url_prefix='/api/analytics')
+    app.register_blueprint(entities.bp, url_prefix='/api/entities')
     
     # Create upload directory
     import os
-    upload_path = os.path.join(app.root_path, '..', app.config['UPLOAD_FOLDER'])
-    os.makedirs(upload_path, exist_ok=True)
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     
     return app

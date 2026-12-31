@@ -117,3 +117,148 @@ class TestAuthenticatedEndpoints:
         response = client.get('/api/auth/me', headers=headers)
 
         assert response.status_code in [401, 422]  # 422 for malformed JWT
+
+
+class TestPasswordReset:
+    """Test password reset flow"""
+
+    def test_forgot_password_existing_user(self, client, test_user):
+        """Test forgot password with existing user"""
+        response = client.post('/api/auth/forgot-password', json={
+            'email': 'test@example.com'
+        })
+
+        assert response.status_code == 200
+        assert 'message' in response.json
+        # In testing mode, we get the token back
+        assert 'debug_token' in response.json
+
+        # Verify token was set on user
+        user = User.query.filter_by(email='test@example.com').first()
+        assert user.reset_token is not None
+        assert user.reset_token_expires is not None
+
+    def test_forgot_password_nonexistent_user(self, client, db_session):
+        """Test forgot password with non-existent user (should still return success)"""
+        response = client.post('/api/auth/forgot-password', json={
+            'email': 'nonexistent@example.com'
+        })
+
+        # Should return success to prevent email enumeration
+        assert response.status_code == 200
+        assert 'message' in response.json
+        # No debug_token for non-existent users
+        assert 'debug_token' not in response.json
+
+    def test_forgot_password_invalid_email(self, client):
+        """Test forgot password with invalid email format"""
+        response = client.post('/api/auth/forgot-password', json={
+            'email': 'not-an-email'
+        })
+
+        assert response.status_code == 400
+
+    def test_reset_password_success(self, client, test_user, db_session):
+        """Test successful password reset"""
+        # First, request a reset token
+        forgot_response = client.post('/api/auth/forgot-password', json={
+            'email': 'test@example.com'
+        })
+        token = forgot_response.json['debug_token']
+
+        # Now reset the password
+        response = client.post('/api/auth/reset-password', json={
+            'token': token,
+            'password': 'newpassword123'
+        })
+
+        assert response.status_code == 200
+        assert 'message' in response.json
+
+        # Verify token was cleared
+        user = User.query.filter_by(email='test@example.com').first()
+        assert user.reset_token is None
+        assert user.reset_token_expires is None
+
+        # Verify new password works
+        login_response = client.post('/api/auth/login', json={
+            'email': 'test@example.com',
+            'password': 'newpassword123'
+        })
+        assert login_response.status_code == 200
+
+    def test_reset_password_invalid_token(self, client, db_session):
+        """Test password reset with invalid token"""
+        response = client.post('/api/auth/reset-password', json={
+            'token': 'invalid-token',
+            'password': 'newpassword123'
+        })
+
+        assert response.status_code == 400
+        assert 'error' in response.json
+
+    def test_reset_password_short_password(self, client, db_session, test_user):
+        """Test password reset with password too short"""
+        # Get a valid token first
+        forgot_response = client.post('/api/auth/forgot-password', json={
+            'email': 'test@example.com'
+        })
+        assert 'debug_token' in forgot_response.json, f"Expected debug_token in response: {forgot_response.json}"
+        token = forgot_response.json['debug_token']
+
+        # Try to reset with short password - should fail validation
+        response = client.post('/api/auth/reset-password', json={
+            'token': token,
+            'password': 'short'
+        })
+
+        # Marshmallow schema validates password >= 8 chars
+        assert response.status_code == 400
+
+    def test_reset_password_token_used_once(self, client, test_user, db_session):
+        """Test that reset token can only be used once"""
+        # Get a reset token
+        forgot_response = client.post('/api/auth/forgot-password', json={
+            'email': 'test@example.com'
+        })
+        token = forgot_response.json['debug_token']
+
+        # Use the token
+        first_reset = client.post('/api/auth/reset-password', json={
+            'token': token,
+            'password': 'newpassword123'
+        })
+        assert first_reset.status_code == 200
+
+        # Try to use the same token again
+        second_reset = client.post('/api/auth/reset-password', json={
+            'token': token,
+            'password': 'anotherpassword123'
+        })
+        assert second_reset.status_code == 400
+
+    def test_validate_reset_token_valid(self, client, test_user, db_session):
+        """Test validating a valid reset token"""
+        # Get a reset token
+        forgot_response = client.post('/api/auth/forgot-password', json={
+            'email': 'test@example.com'
+        })
+        token = forgot_response.json['debug_token']
+
+        # Validate the token
+        response = client.post('/api/auth/validate-reset-token', json={
+            'token': token
+        })
+
+        assert response.status_code == 200
+        assert response.json['valid'] is True
+        assert response.json['email'] == 'test@example.com'
+
+    def test_validate_reset_token_invalid(self, client, db_session):
+        """Test validating an invalid reset token"""
+        response = client.post('/api/auth/validate-reset-token', json={
+            'token': 'invalid-token'
+        })
+
+        assert response.status_code == 400
+        assert response.json['valid'] is False

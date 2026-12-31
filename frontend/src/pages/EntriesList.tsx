@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Loader2, Search, Calendar, Edit, Trash2, Plus, List, ChevronLeft, ChevronRight } from 'lucide-react';
-import { entriesAPI } from '../services/api';
+import { Loader2, Search, Calendar, Edit, Trash2, Plus, List, ChevronLeft, ChevronRight, Filter, X, SlidersHorizontal } from 'lucide-react';
+import { entriesAPI, SearchFilters } from '../services/api';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { NewEntryModal } from '../components/NewEntryModal';
@@ -31,6 +31,12 @@ interface CalendarData {
 
 type ViewMode = 'list' | 'calendar';
 
+// Common emotions for filtering
+const COMMON_EMOTIONS = [
+  'happy', 'sad', 'anxious', 'calm', 'excited', 'frustrated',
+  'grateful', 'hopeful', 'stressed', 'content', 'angry', 'peaceful'
+];
+
 export function EntriesList() {
   const navigate = useNavigate();
   const [entries, setEntries] = useState<ParsedEntry[]>([]);
@@ -38,8 +44,11 @@ export function EntriesList() {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [isNewEntryModalOpen, setIsNewEntryModalOpen] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<{
     isOpen: boolean;
     entryId: number | null;
@@ -54,84 +63,156 @@ export function EntriesList() {
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [calendarDate, setCalendarDate] = useState(new Date());
 
-  useEffect(() => {
-    loadEntries();
-  }, [page]);
+  // Filter state
+  const [filters, setFilters] = useState<SearchFilters>({
+    q: '',
+    start_date: '',
+    end_date: '',
+    mood_min: undefined,
+    mood_max: undefined,
+    emotions: ''
+  });
+  const [selectedEmotions, setSelectedEmotions] = useState<string[]>([]);
+  const [isSearchMode, setIsSearchMode] = useState(false);
 
-  const loadEntries = async (isNewSearch = false) => {
+  useEffect(() => {
+    if (isSearchMode) {
+      performSearch();
+    } else {
+      loadEntries();
+    }
+  }, [page, isSearchMode]);
+
+  const loadEntries = async () => {
     try {
-      console.log('🔄 Loading entries...', { isNewSearch, page });
       setIsLoading(true);
       setError(null);
-      
-      const currentPage = isNewSearch ? 1 : page;
-      const response = await entriesAPI.getEntries({ 
-        page: currentPage, 
-        limit: 20 
+
+      const response = await entriesAPI.getEntries({
+        page,
+        limit: 20
       });
-      
-      console.log('📥 API Response:', response.data);
-      
+
       const rawEntries = response.data.entries || [];
-      console.log('📋 Raw entries count:', rawEntries.length);
-      
-      const parsedEntries: ParsedEntry[] = rawEntries.map((entry: JournalEntry, index: number) => {
-        try {
-          const parsed = {
-            ...entry,
-            emotions: typeof entry.emotions === 'string' 
-              ? JSON.parse(entry.emotions || '[]')
-              : entry.emotions || [],
-            insights: typeof entry.insights === 'string'
-              ? JSON.parse(entry.insights || '[]')
-              : entry.insights || []
-          };
-          console.log(`✅ Parsed entry ${index + 1}:`, { 
-            id: parsed.id, 
-            title: parsed.title, 
-            hasContent: !!parsed.formatted_content,
-            emotionsCount: parsed.emotions.length 
-          });
-          return parsed;
-        } catch (parseErr) {
-          console.error(`❌ Error parsing entry ${index + 1}:`, parseErr, entry);
-          // Return entry with safe defaults
-          return {
-            ...entry,
-            emotions: [],
-            insights: [],
-            formatted_content: entry.formatted_content || ''
-          };
-        }
-      });
-      
-      if (isNewSearch) {
-        setEntries(parsedEntries);
-        setPage(1);
-      } else {
-        setEntries(prev => page === 1 ? parsedEntries : [...prev, ...parsedEntries]);
-      }
-      
-      setHasMore(parsedEntries.length === 20); // If we got a full page, there might be more
-      console.log('✅ Entries loaded successfully:', parsedEntries.length);
-      
+      const parsedEntries = parseEntries(rawEntries);
+
+      setEntries(page === 1 ? parsedEntries : prev => [...prev, ...parsedEntries]);
+      setTotalCount(response.data.pagination?.total || parsedEntries.length);
+      setTotalPages(response.data.pagination?.pages || 1);
+      setHasMore(parsedEntries.length === 20);
+
     } catch (err: any) {
-      console.error('❌ Error loading entries:', err);
-      console.error('Error details:', {
-        message: err.message,
-        response: err.response?.data,
-        status: err.response?.status
-      });
+      console.error('Error loading entries:', err);
       setError(err.response?.data?.message || 'Failed to load entries');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const performSearch = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      const searchFilters: SearchFilters = {
+        page,
+        limit: 20
+      };
+
+      if (filters.q) searchFilters.q = filters.q;
+      if (filters.start_date) searchFilters.start_date = filters.start_date;
+      if (filters.end_date) searchFilters.end_date = filters.end_date;
+      if (filters.mood_min !== undefined) searchFilters.mood_min = filters.mood_min;
+      if (filters.mood_max !== undefined) searchFilters.mood_max = filters.mood_max;
+      if (selectedEmotions.length > 0) searchFilters.emotions = selectedEmotions.join(',');
+
+      const response = await entriesAPI.searchEntries(searchFilters);
+
+      const rawEntries = response.data.entries || [];
+      const parsedEntries = parseEntries(rawEntries);
+
+      setEntries(page === 1 ? parsedEntries : prev => [...prev, ...parsedEntries]);
+      setTotalCount(response.data.pagination?.total || 0);
+      setTotalPages(response.data.pagination?.pages || 0);
+      setHasMore(page < (response.data.pagination?.pages || 0));
+
+    } catch (err: any) {
+      console.error('Error searching entries:', err);
+      setError(err.response?.data?.error || 'Failed to search entries');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const parseEntries = (rawEntries: JournalEntry[]): ParsedEntry[] => {
+    return rawEntries.map((entry: JournalEntry) => {
+      try {
+        return {
+          ...entry,
+          emotions: typeof entry.emotions === 'string'
+            ? JSON.parse(entry.emotions || '[]')
+            : entry.emotions || [],
+          insights: typeof entry.insights === 'string'
+            ? JSON.parse(entry.insights || '[]')
+            : entry.insights || []
+        };
+      } catch {
+        return {
+          ...entry,
+          emotions: [],
+          insights: [],
+          formatted_content: entry.formatted_content || ''
+        };
+      }
+    });
+  };
+
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setPage(1);
+    setIsSearchMode(true);
+    setEntries([]);
+    performSearch();
+  };
+
+  const handleClearFilters = () => {
+    setFilters({
+      q: '',
+      start_date: '',
+      end_date: '',
+      mood_min: undefined,
+      mood_max: undefined,
+      emotions: ''
+    });
+    setSelectedEmotions([]);
+    setSearchTerm('');
+    setPage(1);
+    setIsSearchMode(false);
+    setEntries([]);
+  };
+
+  const toggleEmotion = (emotion: string) => {
+    setSelectedEmotions(prev =>
+      prev.includes(emotion)
+        ? prev.filter(e => e !== emotion)
+        : [...prev, emotion]
+    );
+  };
+
+  const hasActiveFilters = (): boolean => {
+    return !!(
+      filters.q ||
+      filters.start_date ||
+      filters.end_date ||
+      filters.mood_min !== undefined ||
+      filters.mood_max !== undefined ||
+      selectedEmotions.length > 0
+    );
+  };
+
   const handleSearch = (value: string) => {
     setSearchTerm(value);
-    // TODO: Implement search filtering
-    // For now, just filter locally
+    setFilters(prev => ({ ...prev, q: value }));
   };
 
   const handleDeleteEntry = (entryId: number) => {
@@ -213,12 +294,17 @@ export function EntriesList() {
     return content.slice(0, maxLength) + '...';
   };
 
-  const filteredEntries = entries.filter(entry => {
-    const title = entry.title || '';
-    const content = entry.formatted_content || '';
-    return title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           content.toLowerCase().includes(searchTerm.toLowerCase());
-  });
+  // In search mode, entries are already filtered by the API
+  // In normal mode, we can do client-side filtering for quick search
+  const filteredEntries = isSearchMode
+    ? entries
+    : entries.filter(entry => {
+        if (!searchTerm) return true;
+        const title = entry.title || '';
+        const content = entry.formatted_content || '';
+        return title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+               content.toLowerCase().includes(searchTerm.toLowerCase());
+      });
 
   // Calendar view helpers
   const getCalendarData = (): CalendarData => {
@@ -321,34 +407,166 @@ export function EntriesList() {
       </div>
 
       {/* Search and Filters */}
-      <div className="flex items-center space-x-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search entries..."
-            value={searchTerm}
-            onChange={(e) => handleSearch(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-        
-        <Button 
-          variant="outline" 
-          size="sm"
-          onClick={() => setViewMode(viewMode === 'list' ? 'calendar' : 'list')}
-        >
-          {viewMode === 'list' ? (
-            <>
-              <Calendar className="h-4 w-4 mr-2" />
-              Calendar View
-            </>
-          ) : (
-            <>
-              <List className="h-4 w-4 mr-2" />
-              List View
-            </>
+      <div className="space-y-4">
+        <form onSubmit={handleSearchSubmit} className="flex items-center space-x-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search entries..."
+              value={searchTerm}
+              onChange={(e) => handleSearch(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+
+          <Button type="submit" variant="default" size="sm">
+            Search
+          </Button>
+
+          <Button
+            type="button"
+            variant={showFilters ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => setShowFilters(!showFilters)}
+            className="flex items-center"
+          >
+            <SlidersHorizontal className="h-4 w-4 mr-2" />
+            Filters
+            {hasActiveFilters() && (
+              <span className="ml-2 px-1.5 py-0.5 text-xs bg-primary text-primary-foreground rounded-full">
+                {(filters.start_date ? 1 : 0) +
+                 (filters.end_date ? 1 : 0) +
+                 (filters.mood_min !== undefined || filters.mood_max !== undefined ? 1 : 0) +
+                 (selectedEmotions.length > 0 ? 1 : 0)}
+              </span>
+            )}
+          </Button>
+
+          {hasActiveFilters() && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="text-muted-foreground"
+            >
+              <X className="h-4 w-4 mr-1" />
+              Clear
+            </Button>
           )}
-        </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setViewMode(viewMode === 'list' ? 'calendar' : 'list')}
+          >
+            {viewMode === 'list' ? (
+              <>
+                <Calendar className="h-4 w-4 mr-2" />
+                Calendar View
+              </>
+            ) : (
+              <>
+                <List className="h-4 w-4 mr-2" />
+                List View
+              </>
+            )}
+          </Button>
+        </form>
+
+        {/* Advanced Filters Panel */}
+        {showFilters && (
+          <div className="bg-card border rounded-lg p-4 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Date Range */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Date Range</label>
+                <div className="flex items-center space-x-2">
+                  <Input
+                    type="date"
+                    value={filters.start_date || ''}
+                    onChange={(e) => setFilters(prev => ({ ...prev, start_date: e.target.value }))}
+                    className="flex-1"
+                  />
+                  <span className="text-muted-foreground">to</span>
+                  <Input
+                    type="date"
+                    value={filters.end_date || ''}
+                    onChange={(e) => setFilters(prev => ({ ...prev, end_date: e.target.value }))}
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+
+              {/* Mood Range */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Mood Range</label>
+                <div className="flex items-center space-x-2">
+                  <select
+                    value={filters.mood_min ?? ''}
+                    onChange={(e) => setFilters(prev => ({
+                      ...prev,
+                      mood_min: e.target.value ? parseInt(e.target.value) : undefined
+                    }))}
+                    className="flex-1 h-10 px-3 border rounded-md bg-background"
+                  >
+                    <option value="">Min</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                  <span className="text-muted-foreground">to</span>
+                  <select
+                    value={filters.mood_max ?? ''}
+                    onChange={(e) => setFilters(prev => ({
+                      ...prev,
+                      mood_max: e.target.value ? parseInt(e.target.value) : undefined
+                    }))}
+                    className="flex-1 h-10 px-3 border rounded-md bg-background"
+                  >
+                    <option value="">Max</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Emotions Filter */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Emotions</label>
+              <div className="flex flex-wrap gap-2">
+                {COMMON_EMOTIONS.map(emotion => (
+                  <button
+                    key={emotion}
+                    type="button"
+                    onClick={() => toggleEmotion(emotion)}
+                    className={`px-3 py-1 text-sm rounded-full border transition-colors ${
+                      selectedEmotions.includes(emotion)
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background hover:bg-secondary border-border'
+                    }`}
+                  >
+                    {emotion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Active Filters Summary */}
+        {isSearchMode && hasActiveFilters() && (
+          <div className="flex items-center space-x-2 text-sm text-muted-foreground">
+            <Filter className="h-4 w-4" />
+            <span>
+              Showing {totalCount} {totalCount === 1 ? 'result' : 'results'}
+              {filters.q && ` for "${filters.q}"`}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Error Message */}

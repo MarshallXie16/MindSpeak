@@ -8,6 +8,7 @@ Flask-Migrate
 # Database
 SQLAlchemy
 alembic
+psycopg2-binary  # PostgreSQL driver (production)
 
 # Security
 python-dotenv

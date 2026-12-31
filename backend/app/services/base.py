@@ -27,6 +27,15 @@ class EmotionAnalysis:
 
 
 @dataclass
+class EntityInfo:
+    """Entity extracted from journal content"""
+    name: str
+    entity_type: str  # 'person' or 'place'
+    context: Optional[str] = None  # The sentence where entity was mentioned
+    sentiment: Optional[str] = None  # positive, negative, neutral
+
+
+@dataclass
 class JournalAnalysis:
     """Complete journal analysis result"""
     title: str
@@ -34,6 +43,7 @@ class JournalAnalysis:
     mood_score: int  # 1-10 scale
     emotions: List[EmotionAnalysis]
     insights: List[str]
+    entities: Optional[List[EntityInfo]] = None  # Extracted people and places
 
 
 class TranscriptionService(ABC):

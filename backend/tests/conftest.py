@@ -4,7 +4,7 @@ Pytest configuration and fixtures
 import pytest
 import os
 from app import create_app
-from app.models import db, User, JournalEntry, UserPreferences, UsageTracking
+from app.models import db, User, JournalEntry, UserPreferences, UsageTracking, Entity, EntryEntity
 
 
 @pytest.fixture(scope='session')
@@ -33,7 +33,9 @@ def client(app):
 def db_session(app):
     """Clean database session for each test"""
     with app.app_context():
-        # Clean all tables
+        # Clean all tables (order matters for foreign key constraints)
+        db.session.query(EntryEntity).delete()
+        db.session.query(Entity).delete()
         db.session.query(JournalEntry).delete()
         db.session.query(UserPreferences).delete()
         db.session.query(UsageTracking).delete()

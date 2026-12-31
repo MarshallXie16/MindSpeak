@@ -94,8 +94,13 @@ export function Login() {
             </Button>
           </form>
 
-          {/* TODO: Add forgot password link */}
-          <div className="mt-6 text-center text-sm">
+          <div className="mt-4 text-center">
+            <Link to="/forgot-password" className="text-sm text-primary hover:underline">
+              Forgot your password?
+            </Link>
+          </div>
+
+          <div className="mt-4 text-center text-sm">
             <span className="text-muted-foreground">Don't have an account? </span>
             <Link to="/register" className="text-primary hover:underline">
               Sign up

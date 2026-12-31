@@ -7,8 +7,11 @@ import { Layout } from './components/Layout';
 // Pages
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
+import { ForgotPassword } from './pages/ForgotPassword';
+import { ResetPassword } from './pages/ResetPassword';
 import { Dashboard } from './pages/Dashboard';
 import { Recording } from './pages/Recording';
+import { WrittenEntry } from './pages/WrittenEntry';
 import { ProcessingEntry } from './pages/ProcessingEntry';
 import { EntryEditor } from './pages/EntryEditor';
 import { EntriesList } from './pages/EntriesList';
@@ -27,6 +30,8 @@ function App() {
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* Protected routes */}
           <Route
@@ -47,6 +52,18 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <Recording />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Written entry route */}
+          <Route
+            path="/write"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <WrittenEntry />
                 </Layout>
               </ProtectedRoute>
             }

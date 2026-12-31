@@ -111,6 +111,7 @@ class JournalAIService:
                     'mood_score': analysis_result.mood_score,
                     'emotions': [asdict(emotion) for emotion in analysis_result.emotions],
                     'insights': analysis_result.insights,
+                    'entities': [asdict(entity) for entity in (analysis_result.entities or [])],
                     'transcription_confidence': transcription_result.confidence
                 }
             }
@@ -155,7 +156,8 @@ class JournalAIService:
                 'formatted_content': analysis_result.formatted_content,
                 'mood_score': analysis_result.mood_score,
                 'emotions': [asdict(emotion) for emotion in analysis_result.emotions],
-                'insights': analysis_result.insights
+                'insights': analysis_result.insights,
+                'entities': [asdict(entity) for entity in (analysis_result.entities or [])]
             }
             
         except Exception as e:

@@ -22,7 +22,10 @@ class JournalEntry(db.Model):
     
     # Audio file reference
     audio_filename = Column(String(255))
-    
+
+    # Entry type: 'voice' or 'text'
+    entry_type = Column(String(20), default='voice')
+
     # Processing status
     processing_status = Column(String(20), default='pending')  # pending, processing, completed, error
     
@@ -122,6 +125,8 @@ class JournalEntry(db.Model):
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'entry_date': self.entry_date.isoformat() if self.entry_date else None,
             'has_audio': bool(self.audio_filename),
+            'entry_type': self.entry_type or 'voice',
+            'processing_status': self.processing_status,
             'word_count': self.get_word_count()
         }
         

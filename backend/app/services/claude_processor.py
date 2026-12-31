@@ -7,7 +7,7 @@ import asyncio
 import logging
 from typing import Dict, Any, Optional, List
 from anthropic import Anthropic
-from .base import JournalProcessor, JournalAnalysis, EmotionAnalysis, ProcessingError
+from .base import JournalProcessor, JournalAnalysis, EmotionAnalysis, EntityInfo, ProcessingError
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class ClaudeProcessor(JournalProcessor):
             raise ValueError("Anthropic API key is required")
         
         self.client = Anthropic(api_key=self.api_key)
-        self.model = "claude-haiku-4-5-20251001"
+        self.model = os.getenv('ANTHROPIC_MODEL', 'claude-opus-5-5')
         self.max_tokens = 4000
         
     async def process_transcript(
@@ -147,6 +147,10 @@ OUTPUT FORMAT (JSON):
     "insights": [
         "Specific observation about patterns or behaviors",
         "Actionable suggestion based on what they shared"
+    ],
+    "entities": [
+        {{"name": "Mom", "type": "person", "context": "Had lunch with Mom today", "sentiment": "positive"}},
+        {{"name": "Central Park", "type": "place", "context": "Walked through Central Park", "sentiment": "positive"}}
     ]
 }}
 
@@ -156,6 +160,11 @@ GUIDELINES:
 - Mood: 1 (very negative) to 10 (very positive), be nuanced
 - Emotions: Top 3 emotions with realistic confidence scores (0-1)
 - Insights: 2-3 observations that are helpful but not preachy
+- Entities: Extract ALL people and places mentioned. Include:
+  - People: Names, nicknames, relationships (Mom, Dad, my boss, Sarah, etc.)
+  - Places: Cities, locations, venues, landmarks (home, office, New York, the park)
+  - Context: The sentence where they're mentioned
+  - Sentiment: How the user feels about this entity (positive/negative/neutral)
 
 Generate the JSON response now:"""
 
@@ -204,13 +213,25 @@ Generate the JSON response now:"""
             insights = data.get('insights', [])
             if isinstance(insights, str):
                 insights = [insights]
-            
+
+            # Parse entities
+            entities = []
+            for entity_data in data.get('entities', []):
+                if isinstance(entity_data, dict) and 'name' in entity_data and 'type' in entity_data:
+                    entities.append(EntityInfo(
+                        name=entity_data['name'],
+                        entity_type=entity_data['type'],
+                        context=entity_data.get('context'),
+                        sentiment=entity_data.get('sentiment')
+                    ))
+
             return JournalAnalysis(
                 title=data['title'][:50],  # Enforce title length limit
                 formatted_content=data['formatted_content'],
                 mood_score=mood_score,
                 emotions=emotions,
-                insights=insights
+                insights=insights,
+                entities=entities
             )
             
         except json.JSONDecodeError as e:

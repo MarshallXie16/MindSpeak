@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+import secrets
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import Column, Integer, String, DateTime, Boolean, Text
 from bcrypt import hashpw, checkpw, gensalt
@@ -47,6 +48,13 @@ class User(db.Model):
     two_factor_secret = Column(String(255))
     failed_login_attempts = Column(Integer, default=0)
     locked_until = Column(DateTime)
+
+    # Password reset
+    reset_token = Column(String(255))
+    reset_token_expires = Column(DateTime)
+
+    # Admin privileges
+    is_admin = Column(Boolean, default=False)
     
     # Relationships
     entries = db.relationship('JournalEntry', backref='user', lazy='dynamic', cascade='all, delete-orphan')
@@ -64,7 +72,28 @@ class User(db.Model):
     def get_display_name(self):
         """Get the user's display name with fallbacks"""
         return self.display_name or self.username or self.email.split('@')[0]
-    
+
+    def generate_reset_token(self, expires_hours=1):
+        """Generate a password reset token with expiration"""
+        self.reset_token = secrets.token_urlsafe(32)
+        self.reset_token_expires = datetime.utcnow() + timedelta(hours=expires_hours)
+        return self.reset_token
+
+    def verify_reset_token(self, token):
+        """Verify the password reset token is valid and not expired"""
+        if not self.reset_token or not self.reset_token_expires:
+            return False
+        if self.reset_token != token:
+            return False
+        if datetime.utcnow() > self.reset_token_expires:
+            return False
+        return True
+
+    def clear_reset_token(self):
+        """Clear the reset token after use"""
+        self.reset_token = None
+        self.reset_token_expires = None
+
     def to_dict(self):
         """Convert user object to dictionary"""
         return {
@@ -76,6 +105,7 @@ class User(db.Model):
             'subscription_tier': self.subscription_tier,
             'is_active': self.is_active,
             'is_verified': self.is_verified,
+            'is_admin': self.is_admin,
             'avatar_url': self.avatar_url,
             'timezone': self.timezone,
             'locale': self.locale

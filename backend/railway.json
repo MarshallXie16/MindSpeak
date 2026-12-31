@@ -1,0 +1,8 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "deploy": {
+    "preDeployCommand": "flask db upgrade",
+    "startCommand": "gunicorn wsgi:app --workers 2 --threads 4 --timeout 120 --access-logfile -",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

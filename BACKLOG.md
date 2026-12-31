@@ -729,3 +729,112 @@ Goal-aligned:
 ---
 
 **Remember:** We're not building another journal app. We're building a **mental health growth partner** that uses data to drive real change.
+
+---
+
+## 🔧 Technical Debt & Bugs
+
+### BUG-001: Admin Endpoint Security Vulnerability ✅ IN SPRINT
+**Priority:** Critical (Security)
+**Size:** XS (1-2 hours)
+**Status:** Sprint 1
+
+**Description:** `/api/entries/hard-delete-all` is accessible to any authenticated user. Should be admin-only.
+
+**Fix:**
+- Add `is_admin` field to User model
+- Protect endpoint with admin check
+- Return 403 for non-admin access
+
+---
+
+### TECH-001: Async Processing with Celery
+**Priority:** High
+**Size:** L (8-12 hours)
+**Status:** Backlog - Sprint 2
+
+**Description:** AI processing currently runs synchronously with event loop hack. This blocks the request and doesn't scale.
+
+**Solution:**
+- Set up Redis as message broker
+- Configure Celery for background tasks
+- Move AI processing to Celery tasks
+- Add WebSocket for real-time progress updates
+
+**Files Affected:**
+- `backend/app/routes/entries.py`
+- New: `backend/app/tasks/`
+- New: `backend/celeryconfig.py`
+
+---
+
+### TECH-002: Rate Limiting for Auth Endpoints
+**Priority:** Medium
+**Size:** S (2-3 hours)
+**Status:** Backlog - Sprint 2
+
+**Description:** Auth endpoints (`/login`, `/register`, `/forgot-password`) have no rate limiting, making them vulnerable to brute force attacks.
+
+**Solution:**
+- Add Flask-Limiter
+- Configure limits: 5 attempts per minute for login, 3 for registration
+- Add exponential backoff on failed attempts
+
+---
+
+### TECH-003: Frontend Test Suite
+**Priority:** Medium
+**Size:** M (4-6 hours)
+**Status:** Backlog
+
+**Description:** Frontend has minimal test coverage. Only basic App.test.tsx exists.
+
+**Requirements:**
+- Set up React Testing Library properly
+- Add tests for AuthContext (login/logout)
+- Add tests for ProtectedRoute
+- Add tests for API interceptors
+- Add component tests for key UI elements
+
+---
+
+### TECH-004: Email Service Integration
+**Priority:** Medium
+**Size:** S (2-3 hours)
+**Status:** Backlog
+
+**Description:** Email is currently logged to console. Need real email delivery for production.
+
+**Solution:**
+- Integrate SendGrid or AWS SES
+- Create email templates
+- Add email queue for reliability
+
+---
+
+### OPTIMIZATION-001: Audio File Cleanup
+**Priority:** Low
+**Size:** XS (1-2 hours)
+**Status:** Backlog
+
+**Description:** Audio files are saved but never cleaned up after processing. Disk space will grow indefinitely.
+
+**Solution:**
+- Add background job to delete audio files after successful processing
+- Or: Move to cloud storage (S3) with lifecycle policies
+- Keep configurable retention period
+
+---
+
+### FEATURE-DEFERRED-001: Calendar View
+**Priority:** Medium
+**Size:** M (4-6 hours)
+**Status:** Backlog
+
+**Description:** Calendar view showing entries by date. Useful for tracking patterns visually.
+
+**Requirements:**
+- Month/week view toggle
+- Click date to see entries
+- Visual indicators for mood/emotions
+- Mobile-friendly calendar UI
